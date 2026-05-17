@@ -1,5 +1,7 @@
 # @feniix/pi-statusline
 
+> 本项目二开于 [`@feniix/pi-statusline`](https://www.npmjs.com/package/@feniix/pi-statusline)，在原状态栏能力基础上增加 Trellis 当前任务展示。
+
 A fixed status display for pi. It shows two lines by default and adds a Claude Code-style Trellis task line when a current task is active.
 
 By default it renders in the footer in interactive/RPC mode and stays inert in non-UI modes (`-p`, JSON mode).
