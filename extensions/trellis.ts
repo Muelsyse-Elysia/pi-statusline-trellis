@@ -1,5 +1,5 @@
-import { readFile, readdir } from "node:fs/promises";
-import { homedir } from "node:os";
+import { createHash } from "node:crypto";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { isAbsolute, join, normalize, resolve } from "node:path";
 
 export type TrellisTaskInfo = {
@@ -17,6 +17,10 @@ type TaskJson = {
   priority?: unknown;
 };
 
+type RuntimeSessionJson = {
+  current_task?: unknown;
+};
+
 async function readText(path: string): Promise<string> {
   try {
     return (await readFile(path, "utf8")).trim();
@@ -31,7 +35,7 @@ async function readText(path: string): Promise<string> {
   }
 }
 
-async function readJson(path: string): Promise<TaskJson | null> {
+async function readJson<T extends object>(path: string): Promise<T | null> {
   const text = await readText(path);
   if (!text) {
     return null;
@@ -39,7 +43,7 @@ async function readJson(path: string): Promise<TaskJson | null> {
 
   try {
     const parsed = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? (parsed as TaskJson) : null;
+    return parsed && typeof parsed === "object" ? (parsed as T) : null;
   } catch {
     return null;
   }
@@ -56,6 +60,20 @@ function parentOf(path: string): string | null {
 
 async function pathExists(path: string): Promise<boolean> {
   return (await readText(path)) !== "";
+}
+
+async function directoryExists(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("ENOENT") || message.includes("EACCES") || message.includes("EPERM")) {
+      return false;
+    }
+
+    console.warn(`[pi-statusline] Failed to inspect Trellis path ${path}: ${message}`);
+    return false;
+  }
 }
 
 async function getDeveloper(trellisDir: string): Promise<string> {
@@ -135,43 +153,114 @@ export function resolveTaskDir(trellisDir: string, taskRef: string): string {
   return join(normalizedTrellisDir, "tasks", normalizedTaskRef);
 }
 
-export async function findTrellisDir(cwd: string, homeDir = homedir()): Promise<string | null> {
+export function sanitizeContextKey(raw: string): string {
+  const safe = raw.trim().replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._-]+|[._-]+$/g, "");
+  if (safe) {
+    return safe.slice(0, 160);
+  }
+
+  return createHash("sha256").update(raw).digest("hex").slice(0, 24);
+}
+
+async function isTrellisDir(path: string): Promise<boolean> {
+  return directoryExists(path);
+}
+
+async function runtimeSessionTaskRef(path: string): Promise<string> {
+  const session = await readJson<RuntimeSessionJson>(path);
+  if (!session) {
+    return "";
+  }
+
+  return normalizeTaskRef(asString(session.current_task, ""));
+}
+
+function getEnvironmentContextKey(): string {
+  const override = typeof process.env.TRELLIS_CONTEXT_ID === "string" ? process.env.TRELLIS_CONTEXT_ID.trim() : "";
+  return override ? sanitizeContextKey(override) : "";
+}
+
+async function readRuntimeSessionTaskRef(trellisDir: string, contextKey: string): Promise<string> {
+  if (!contextKey) {
+    return "";
+  }
+
+  return runtimeSessionTaskRef(join(trellisDir, ".runtime", "sessions", `${contextKey}.json`));
+}
+
+async function readSingleRuntimeSessionTaskRef(trellisDir: string): Promise<string> {
+  const sessionsDir = join(trellisDir, ".runtime", "sessions");
+
+  try {
+    const entries = await readdir(sessionsDir, { withFileTypes: true });
+    const sessionFiles = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
+    if (sessionFiles.length !== 1) {
+      return "";
+    }
+
+    return runtimeSessionTaskRef(join(sessionsDir, sessionFiles[0].name));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes("ENOENT") || message.includes("EACCES") || message.includes("EPERM")) {
+      return "";
+    }
+
+    console.warn(`[pi-statusline] Failed to read Trellis runtime sessions in ${sessionsDir}: ${message}`);
+    return "";
+  }
+}
+
+async function readLegacyCurrentTaskRef(trellisDir: string): Promise<string> {
+  return normalizeTaskRef(await readText(join(trellisDir, ".current-task")));
+}
+
+async function readCurrentTaskRef(trellisDir: string): Promise<string> {
+  const contextKey = getEnvironmentContextKey();
+  const runtimeTaskRef = await readRuntimeSessionTaskRef(trellisDir, contextKey);
+  if (runtimeTaskRef) {
+    return runtimeTaskRef;
+  }
+
+  if (!contextKey) {
+    const singleSessionTaskRef = await readSingleRuntimeSessionTaskRef(trellisDir);
+    if (singleSessionTaskRef) {
+      return singleSessionTaskRef;
+    }
+  }
+
+  return readLegacyCurrentTaskRef(trellisDir);
+}
+
+export async function findTrellisDir(cwd: string): Promise<string | null> {
   let current = resolve(cwd || process.cwd());
 
   while (true) {
     const candidate = join(current, ".trellis");
-    if (await pathExists(join(candidate, ".current-task"))) {
+    if (await isTrellisDir(candidate)) {
       return candidate;
     }
 
     const parent = parentOf(current);
     if (!parent) {
-      break;
+      return null;
     }
     current = parent;
   }
-
-  const homeCandidate = join(homeDir, ".trellis");
-  if (await pathExists(join(homeCandidate, ".current-task"))) {
-    return homeCandidate;
-  }
-
-  return null;
 }
 
-export async function getCurrentTrellisTask(cwd: string, homeDir = homedir()): Promise<TrellisTaskInfo | null> {
-  const trellisDir = await findTrellisDir(cwd, homeDir);
+export async function getCurrentTrellisTask(cwd: string): Promise<TrellisTaskInfo | null> {
+  const trellisDir = await findTrellisDir(cwd);
   if (!trellisDir) {
     return null;
   }
 
-  const taskRef = normalizeTaskRef(await readText(join(trellisDir, ".current-task")));
+  const taskRef = await readCurrentTaskRef(trellisDir);
   if (!taskRef) {
     return null;
   }
 
   const taskDir = resolveTaskDir(trellisDir, taskRef);
-  const taskData = await readJson(join(taskDir, "task.json"));
+  const taskData = await readJson<TaskJson>(join(taskDir, "task.json"));
   if (!taskData) {
     return null;
   }

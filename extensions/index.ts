@@ -1,5 +1,4 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
 import { loadStatuslinePalette } from "./config.js";
 import { getGitSnapshot } from "./git.js";
 import { buildLines } from "./lines.js";
@@ -16,6 +15,11 @@ export { createInitialGitSnapshot, createInitialState, getActivityLabel } from "
 
 const FOOTER_RENDER_THROTTLE_MS = 100;
 const STALE_EXTENSION_CONTEXT_MESSAGE = "This extension ctx is stale after session replacement or reload";
+const EMPTY_TOOL_PARAMETERS = {
+  type: "object",
+  properties: {},
+  additionalProperties: false,
+} as const;
 
 type DynamicCtx = Pick<ExtensionContext, "model" | "sessionManager" | "getContextUsage" | "hasUI">;
 type GitCtx = Pick<ExtensionContext, "cwd" | "hasUI">;
@@ -198,7 +202,7 @@ export default function statuslineExtension(pi: ExtensionAPI) {
       label: "Statusline",
       description:
         "Show the current status line with model, thinking effort, context, git info, token counts, and live activity",
-      parameters: Type.Object({}),
+      parameters: EMPTY_TOOL_PARAMETERS,
       async execute(_toolCallId, _params, _signal, _onUpdate, ctx: ExtensionContext) {
         const unavailable = () => ({
           content: [{ type: "text" as const, text: "Statusline is unavailable in non-UI sessions." }],

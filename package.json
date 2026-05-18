@@ -1,7 +1,7 @@
 {
-  "name": "@feniix/pi-statusline",
-  "version": "0.5.2",
-  "description": "Fixed two-line status footer for pi with model, thinking, context, git, token, worktree, and skill indicators",
+  "name": "@muelsyse/pi-statusline-trellis",
+  "version": "0.5.3",
+  "description": "Fixed two-line status footer for pi with Trellis runtime task display, model, thinking, context, git, token, worktree, and skill indicators",
   "keywords": [
     "pi",
     "pi-package",
@@ -9,7 +9,8 @@
     "pi-coding-agent",
     "statusline",
     "footer",
-    "git"
+    "git",
+    "trellis"
   ],
   "type": "module",
   "files": [
@@ -24,30 +25,31 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
-    "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "@earendil-works/pi-coding-agent": "*"
   },
   "repository": {
-    "url": "git+https://github.com/feniix/pi-extensions.git",
-    "directory": "packages/pi-statusline"
+    "type": "git",
+    "url": "git+https://github.com/gy1041/pi-statusline-trellis.git"
   },
   "author": {
     "name": "Sebastian Otaegui",
     "url": "https://github.com/feniix"
   },
+  "contributors": [
+    {
+      "name": "Muelsyse"
+    }
+  ],
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/feniix/pi-extensions/issues"
+    "url": "https://github.com/gy1041/pi-statusline-trellis/issues"
   },
-  "homepage": "https://github.com/feniix/pi-extensions/tree/main/packages/pi-statusline#readme",
+  "homepage": "https://github.com/gy1041/pi-statusline-trellis#readme",
   "peerDependenciesMeta": {
     "@earendil-works/pi-ai": {
       "optional": true
     },
     "@earendil-works/pi-coding-agent": {
-      "optional": true
-    },
-    "typebox": {
       "optional": true
     }
   }

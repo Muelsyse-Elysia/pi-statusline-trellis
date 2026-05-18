@@ -1,6 +1,6 @@
-# @feniix/pi-statusline
+# @muelsyse/pi-statusline-trellis
 
-> 本项目二开于 [`@feniix/pi-statusline`](https://www.npmjs.com/package/@feniix/pi-statusline)，在原状态栏能力基础上增加 Trellis 当前任务展示。
+> 本项目二开于 [`@feniix/pi-statusline`](https://www.npmjs.com/package/@feniix/pi-statusline)，在原状态栏能力基础上增加 Trellis runtime 当前任务展示。
 
 A fixed status display for pi. It shows two lines by default and adds a Claude Code-style Trellis task line when a current task is active.
 
@@ -16,7 +16,7 @@ Model: ... | Thinking: ... | Ctx: ... | ⎇ ... | dirty: +... | ↑.../↓...
 <repo> | cwd: ... | 𖠰 ... | Skill: ... | Act: ...
 ```
 
-The Trellis task line is omitted when no `.trellis/.current-task` is found.
+The Trellis task line is omitted when no active Trellis task can be resolved from project-local runtime session state or legacy task files.
 
 ## Included fields
 
@@ -66,7 +66,9 @@ When a Trellis current task is active, `pi-statusline` prepends a Claude Code-st
 [P1] Bootstrap Guidelines (in_progress) · Muelsyse · 1 task(s)
 ```
 
-Task discovery follows Claude Code's behavior by walking up from the current working directory to find `.trellis/.current-task`. For pi sessions started outside the project tree, it also falls back to `~/.trellis/.current-task` so the same global Trellis task remains visible.
+Task discovery walks up from the current working directory to find a project-local `.trellis/` directory. Current tasks are resolved from `.trellis/.runtime/sessions/` first: `TRELLIS_CONTEXT_ID` selects the matching session file when present, and a single-session runtime fallback is used when no context key is available. If runtime session state is missing or invalid, pi-statusline falls back to the legacy `.trellis/.current-task` file for older Trellis projects.
+
+Active task count is computed from non-archived directories under `.trellis/tasks/` that contain `task.json`. pi-statusline intentionally does not fall back to `~/.trellis/.current-task`, so sessions outside a Trellis project do not display stale global tasks.
 
 ## Skill behavior
 
@@ -142,18 +144,31 @@ npm run test
 npm run typecheck
 ```
 
-For quick manual testing from this monorepo:
+For quick manual testing from this repository:
 
 ```bash
-cd packages/pi-statusline
-pi
+pi -e ./extensions/index.ts
 ```
 
-This repo's root `package.json` already auto-loads `packages/pi-statusline/extensions/index.ts`, so using `pi -e .` or `pi -e ./extensions/index.ts` from inside the workspace will load the extension twice and cause a tool-name conflict.
+To use this fork as a Pi package source, add it to `~/.pi/agent/settings.json`:
 
-If you want to test it as a standalone extension outside this workspace, run pi from another directory and pass the explicit file path:
+```json
+{
+  "packages": [
+    "npm:@muelsyse/pi-statusline-trellis"
+  ]
+}
+```
 
-```bash
-cd /tmp
-pi -e /Users/feniix/src/personal/pi/pi-extensions/packages/pi-statusline/extensions/index.ts
+For local source testing, use a package filter path without a leading `./`:
+
+```json
+{
+  "packages": [
+    {
+      "source": "D:/github/pi-statusline-trellis",
+      "extensions": ["extensions/index.ts"]
+    }
+  ]
+}
 ```
