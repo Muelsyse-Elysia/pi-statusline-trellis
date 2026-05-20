@@ -188,17 +188,35 @@ async function readRuntimeSessionTaskRef(trellisDir: string, contextKey: string)
   return runtimeSessionTaskRef(join(trellisDir, ".runtime", "sessions", `${contextKey}.json`));
 }
 
-async function readSingleRuntimeSessionTaskRef(trellisDir: string): Promise<string> {
+async function readPreferredRuntimeSessionTaskRef(trellisDir: string): Promise<string> {
   const sessionsDir = join(trellisDir, ".runtime", "sessions");
 
   try {
     const entries = await readdir(sessionsDir, { withFileTypes: true });
-    const sessionFiles = entries.filter((entry) => entry.isFile() && entry.name.endsWith(".json"));
-    if (sessionFiles.length !== 1) {
-      return "";
+    const activeSessions: { key: string; taskRef: string }[] = [];
+
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".json")) {
+        continue;
+      }
+
+      const key = entry.name.slice(0, -".json".length);
+      const taskRef = await runtimeSessionTaskRef(join(sessionsDir, entry.name));
+      if (taskRef) {
+        activeSessions.push({ key, taskRef });
+      }
     }
 
-    return runtimeSessionTaskRef(join(sessionsDir, sessionFiles[0].name));
+    const piProcessSessions = activeSessions.filter((session) => session.key.startsWith("pi_process_"));
+    if (piProcessSessions.length === 1) {
+      return piProcessSessions[0].taskRef;
+    }
+
+    if (activeSessions.length === 1) {
+      return activeSessions[0].taskRef;
+    }
+
+    return "";
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes("ENOENT") || message.includes("EACCES") || message.includes("EPERM")) {
@@ -221,11 +239,9 @@ async function readCurrentTaskRef(trellisDir: string): Promise<string> {
     return runtimeTaskRef;
   }
 
-  if (!contextKey) {
-    const singleSessionTaskRef = await readSingleRuntimeSessionTaskRef(trellisDir);
-    if (singleSessionTaskRef) {
-      return singleSessionTaskRef;
-    }
+  const preferredRuntimeTaskRef = await readPreferredRuntimeSessionTaskRef(trellisDir);
+  if (preferredRuntimeTaskRef) {
+    return preferredRuntimeTaskRef;
   }
 
   return readLegacyCurrentTaskRef(trellisDir);

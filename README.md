@@ -66,7 +66,7 @@ When a Trellis current task is active, `pi-statusline` prepends a Claude Code-st
 [P1] Bootstrap Guidelines (in_progress) · Muelsyse · 1 task(s)
 ```
 
-Task discovery walks up from the current working directory to find a project-local `.trellis/` directory. Current tasks are resolved from `.trellis/.runtime/sessions/` first: `TRELLIS_CONTEXT_ID` selects the matching session file when present, and a single-session runtime fallback is used when no context key is available. If runtime session state is missing or invalid, pi-statusline falls back to the legacy `.trellis/.current-task` file for older Trellis projects.
+Task discovery walks up from the current working directory to find a project-local `.trellis/` directory. Current tasks are resolved from `.trellis/.runtime/sessions/` first: `TRELLIS_CONTEXT_ID` selects the matching session file when present. When no matching context task is available, pi-statusline prefers a single active `pi_process_*` session, then falls back to a single active runtime session. If runtime session state is missing or ambiguous, pi-statusline falls back to the legacy `.trellis/.current-task` file for older Trellis projects.
 
 Active task count is computed from non-archived directories under `.trellis/tasks/` that contain `task.json`. pi-statusline intentionally does not fall back to `~/.trellis/.current-task`, so sessions outside a Trellis project do not display stale global tasks.
 
